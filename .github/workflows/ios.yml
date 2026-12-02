@@ -1,0 +1,39 @@
+name: Construire l'appli iPhone
+on:
+  push:
+    branches: [applis-creances]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcodebuild -project Creances.xcodeproj -target Creances -configuration Release \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/build" build
+          mkdir -p out/Payload && cp -R build/Release-iphoneos/Creances.app out/Payload/ && cd out && zip -qry ../../Creances.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa-${{ matrix.os }}, path: Creances.ipa }
+  publier:
+    needs: ios
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl, pattern: ipa-*, merge-multiple: true }
+      - name: Ajouter l'IPA a la branche applis-fichiers
+        run: |
+          test -f dl/Creances.ipa || { echo "Aucune IPA"; exit 1; }
+          git clone -q --depth 1 -b applis-fichiers "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pub
+          cp dl/Creances.ipa pub/ && cd pub
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "Appli iPhone compilee (${GITHUB_SHA::7})" && git push -q

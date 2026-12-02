@@ -1,7 +1,5 @@
 name: Construire les applis Créances
 on:
-  push:
-    branches: [applis-creances]
   workflow_dispatch:
 permissions:
   contents: write
