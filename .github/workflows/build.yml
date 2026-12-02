@@ -1,7 +1,10 @@
 name: Construire les applis Créances
 on:
   push:
+    branches: [applis-creances]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -12,10 +15,11 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+      - run: cp app/build/outputs/apk/release/*.apk ../Creances.apk
       - uses: actions/upload-artifact@v4
-        with: { name: Creances-android-apk, path: android/app/build/outputs/apk/release/*.apk }
+        with: { name: Creances-android-apk, path: Creances.apk }
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +27,20 @@ jobs:
           xcodebuild -project Creances.xcodeproj -target Creances -configuration Release \
             -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             SYMROOT="$PWD/build" build
-          mkdir -p out/Payload && cp -R build/Release-iphoneos/Creances.app out/Payload/ && cd out && zip -qry Creances.ipa Payload
+          mkdir -p out/Payload && cp -R build/Release-iphoneos/Creances.app out/Payload/ && cd out && zip -qry ../../Creances.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: { name: Creances-iphone-ipa, path: ios/out/Creances.ipa }
+        with: { name: Creances-iphone-ipa, path: Creances.ipa }
+  publier:
+    needs: [android, ios]
+    if: always() && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
+      - name: Publier les fichiers sur la branche applis-fichiers
+        run: |
+          mkdir pub && cp dl/* pub/ && cd pub
+          git init -q -b applis-fichiers
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "Applis Créances compilées (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" applis-fichiers
